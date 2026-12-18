@@ -211,7 +211,7 @@ class PortalInput:
         from dbus_fast import Variant
         from dbus_fast.aio import MessageBus
 
-        self.bus = await MessageBus().connect()
+        self.bus = await MessageBus(negotiate_unix_fd=True).connect()
         intro = await self.bus.introspect(PORTAL_BUS, PORTAL_PATH)
         proxy = self.bus.get_proxy_object(PORTAL_BUS, PORTAL_PATH, intro)
         self.rd = proxy.get_interface("org.freedesktop.portal.RemoteDesktop")
@@ -270,6 +270,15 @@ class PortalInput:
         if isinstance(size, (tuple, list)) and len(size) == 2:
             self.stream_size = (int(size[0]), int(size[1]))
 
+    async def open_pipe_wire_remote(self) -> int:
+        """Open a PipeWire remote fd for the negotiated ScreenCast stream."""
+        if self.sc is None or self.session is None or self.stream_id is None:
+            raise PortalError("no active portal ScreenCast session")
+        fd = await self.sc.call_open_pipe_wire_remote(self.session, {})
+        if not isinstance(fd, int) or isinstance(fd, bool) or fd < 0:
+            raise PortalError(f"portal did not return a PipeWire fd: {fd!r}")
+        return fd
+
     async def disconnect(self) -> None:
         bus, self.bus = self.bus, None
         self.rd = self.sc = self.session = self.stream_id = None
@@ -315,7 +324,7 @@ class WaylandDriver:
     ) -> None:
         self.token_path = token_path
         self._custom_portal = portal_factory is not None
-        self.portal_factory = portal_factory or PortalInput
+        self.portal_factory = portal_factory or (lambda: PortalInput(token_path=token_path))
         self.screenshot_timeout = screenshot_timeout
         self.screenshot_tries = screenshot_tries
         self._portal: Any = None
@@ -375,6 +384,15 @@ class WaylandDriver:
                 asyncio.run_coroutine_threadsafe(portal.disconnect(), self._loop).result(timeout=2.0)
             except Exception:  # noqa: BLE001
                 pass
+
+    def connected_stream_size(self) -> tuple[int, int] | None:
+        """Logical portal stream size if already connected (never opens a session)."""
+        with self._lock:
+            portal = self._portal
+        size = getattr(portal, "stream_size", None) if portal is not None else None
+        if isinstance(size, (tuple, list)) and len(size) == 2:
+            return int(size[0]), int(size[1])
+        return None
 
     def stream_size(self) -> tuple[int, int] | None:
         """Logical size of the portal's shared stream, connecting the session if needed.
@@ -483,7 +501,53 @@ class WaylandDriver:
         self._with_portal(op, timeout=15.0)
 
     # -- capture -------------------------------------------------------------
+    def _gst_capture(self, fd: int, node_id: int) -> bytes:
+        """Pull one frame from the portal PipeWire stream via gst-launch."""
+        gst = shutil.which("gst-launch-1.0")
+        if not gst:
+            raise RuntimeError("gst-launch-1.0 is required for portal screen capture")
+        cmd = [
+            gst, "-q",
+            "pipewiresrc", f"fd={fd}", f"path={node_id}", "always-copy=true", "num-buffers=1",
+            "!", "videoconvert", "!",
+            "video/x-raw,format=I420", "!", "jpegenc", "quality=85", "!", "fdsink", "fd=1",
+        ]
+        proc = subprocess.run(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            timeout=self.screenshot_timeout, check=False, pass_fds=(fd,),
+        )
+        if proc.returncode != 0 or not proc.stdout:
+            err = (proc.stderr or b"").decode(errors="replace").strip().splitlines()
+            raise RuntimeError(f"portal capture failed (rc={proc.returncode}): {err[-1] if err else 'no data'}")
+        return proc.stdout
+
+    def _portal_screenshot(self) -> Image.Image:
+        """Capture the portal ScreenCast stream (no Spectacle, no resize)."""
+
+        async def op(portal: Any) -> bytes:
+            fd = await portal.open_pipe_wire_remote()
+            try:
+                return await asyncio.to_thread(self._gst_capture, fd, portal.stream_id)
+            finally:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+
+        data = self._with_portal(op, timeout=self.screenshot_timeout + 5.0)
+        from io import BytesIO
+
+        with Image.open(BytesIO(data)) as im:
+            return im.convert("RGB")
+
     def screenshot(self) -> Image.Image:
+        """Capture via the portal screen stream, falling back to Spectacle."""
+        try:
+            return self._portal_screenshot()
+        except Exception:  # noqa: BLE001
+            return self._spectacle_screenshot()
+
+    def _spectacle_screenshot(self) -> Image.Image:
         """Capture the full screen with Spectacle, retrying single-instance misses."""
         spectacle = shutil.which("spectacle")
         if not spectacle:
@@ -542,7 +606,7 @@ class WaylandRuntime(RealRuntime):
     def _capture_linux(self) -> Image.Image:
         driver = self._get_wayland_driver()
         image = driver.screenshot()
-        target = driver.stream_size()
+        target = driver.connected_stream_size()
         if target and target != image.size:
             sx = image.width / target[0]
             sy = image.height / target[1]

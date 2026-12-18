@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import io
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -19,6 +21,11 @@ class FakePortal:
     def __init__(self) -> None:
         self.calls: list[tuple] = []
         self.connected = 0
+        self.stream_id = 7
+
+    async def open_pipe_wire_remote(self) -> int:
+        self.calls.append(("open_pipe_wire_remote",))
+        return os.open("/dev/null", os.O_RDONLY)
 
     async def connect(self) -> None:
         self.connected += 1
@@ -215,7 +222,7 @@ def test_screenshot_uses_spectacle_and_reads_png(monkeypatch):
     monkeypatch.setattr(wayland.subprocess, "run", fake_run)
     driver = wayland.WaylandDriver()
     try:
-        image = driver.screenshot()
+        image = driver._spectacle_screenshot()
     finally:
         driver.close()
     assert image.size == (4, 3)
@@ -237,7 +244,7 @@ def test_screenshot_retries_and_errors(monkeypatch):
     driver = wayland.WaylandDriver(screenshot_tries=2)
     try:
         with pytest.raises(RuntimeError, match="no screenshot"):
-            driver.screenshot()
+            driver._spectacle_screenshot()
     finally:
         driver.close()
     assert len(calls) == 2
@@ -248,7 +255,7 @@ def test_screenshot_requires_spectacle(monkeypatch):
     driver = wayland.WaylandDriver()
     try:
         with pytest.raises(RuntimeError, match="spectacle is required"):
-            driver.screenshot()
+            driver._spectacle_screenshot()
     finally:
         driver.close()
 
@@ -348,6 +355,9 @@ class FakeShotDriver:
     def screenshot(self) -> Image.Image:
         return Image.new("RGB", self.size, "white")
 
+    def connected_stream_size(self):
+        return self.stream
+
     def stream_size(self):
         return self.stream
 
@@ -373,3 +383,54 @@ def test_runtime_capture_without_stream_size_keeps_image():
     rt._size = (8, 6)
     image = rt._capture_linux()
     assert image.size == (8, 6)
+
+
+def test_screenshot_prefers_portal_stream(monkeypatch):
+    fake = FakePortal()
+    driver = make_driver(fake)
+    buf = io.BytesIO()
+    Image.new("RGB", (5, 4), "blue").save(buf, format="JPEG")
+    seen: list[tuple[int, int]] = []
+
+    def fake_capture(fd: int, node_id: int) -> bytes:
+        seen.append((fd, node_id))
+        return buf.getvalue()
+
+    monkeypatch.setattr(driver, "_gst_capture", fake_capture)
+    try:
+        image = driver.screenshot()
+    finally:
+        driver.close()
+    assert image.size == (5, 4)
+    assert seen and seen[0][1] == 7
+    assert ("open_pipe_wire_remote",) in fake.calls
+
+
+def test_screenshot_falls_back_to_spectacle_when_portal_fails(monkeypatch):
+    driver = wayland.WaylandDriver()
+    monkeypatch.setattr(driver, "_portal_screenshot", lambda: (_ for _ in ()).throw(RuntimeError("no portal")))
+    monkeypatch.setattr(driver, "_spectacle_screenshot", lambda: Image.new("RGB", (2, 2), "red"))
+    try:
+        assert driver.screenshot().size == (2, 2)
+    finally:
+        driver.close()
+
+
+def test_default_factory_receives_token_path(monkeypatch):
+    captured = {}
+
+    class RecordingPortal(FakePortal):
+        def __init__(self, token_path=None, timeout=120.0):
+            super().__init__()
+            captured["token_path"] = token_path
+            captured["timeout"] = timeout
+            self.stream_size = (640, 480)
+
+    monkeypatch.setattr(wayland, "PortalInput", RecordingPortal)
+    token = Path("/tmp/example-portal-token")
+    driver = wayland.WaylandDriver(token_path=token)
+    try:
+        assert driver.stream_size() == (640, 480)
+    finally:
+        driver.close()
+    assert captured["token_path"] == token
