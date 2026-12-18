@@ -14,6 +14,11 @@ from .virtual import VirtualRuntime
 def create_runtime(mode: str = "real") -> Runtime:
     if mode == "virtual":
         return VirtualRuntime()
+    if sys.platform.startswith("linux"):
+        from . import wayland
+
+        if wayland.is_kde_wayland():
+            return wayland.WaylandRuntime()
     from .real import RealRuntime
 
     return RealRuntime()
@@ -49,10 +54,31 @@ def runtime_capabilities(mode: str = "real") -> dict:
         if not has_cliclick:
             details["notes"].append("Install cliclick (`brew install cliclick`) for pointer/keyboard control.")
     else:
-        has_xdotool = bool(shutil.which("xdotool"))
-        details["capture"] = next((c for c in ("grim", "gnome-screenshot", "scrot", "import") if shutil.which(c)), None)
-        details["input"] = "xdotool" if has_xdotool else None
-        details["available"] = bool(has_xdotool and details["capture"])
-        details["notes"].append("X11 session required; install xdotool plus grim/scrot. Wayland input injection is limited.")
+        from . import wayland
+
+        if wayland.is_kde_wayland():
+            has_dbus = wayland.portal_dependency_available()
+            has_spectacle = bool(shutil.which("spectacle"))
+            details["capture"] = "spectacle (KDE Wayland full desktop)" if has_spectacle else None
+            details["input"] = "XDG RemoteDesktop portal (KDE Wayland)" if has_dbus else None
+            details["available"] = bool(has_spectacle and has_dbus)
+            details["overlay"] = "Tk overlay (XWayland, best effort)"
+            details["notes"].append(
+                "KDE Plasma Wayland: the first input opens a one-time RemoteDesktop consent dialog."
+            )
+            if not has_dbus:
+                details["notes"].append("Install Wayland input support: pip install 'openskydive[wayland]' (dbus-fast).")
+            if not has_spectacle:
+                details["notes"].append("Install spectacle for KDE Plasma screen capture.")
+            elif has_dbus:
+                details["notes"].append(
+                    "Capture covers the full desktop; use a single display for exact absolute pointer mapping."
+                )
+        else:
+            has_xdotool = bool(shutil.which("xdotool"))
+            details["capture"] = next((c for c in ("grim", "gnome-screenshot", "scrot", "import") if shutil.which(c)), None)
+            details["input"] = "xdotool" if has_xdotool else None
+            details["available"] = bool(has_xdotool and details["capture"])
+            details["notes"].append("X11 session required; install xdotool plus grim/scrot. Wayland input injection is limited.")
     info["real_desktop"] = details
     return info
