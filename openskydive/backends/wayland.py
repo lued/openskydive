@@ -170,6 +170,9 @@ class PortalInput:
         self.sc: Any = None  # org.freedesktop.portal.ScreenCast
         self.session: str | None = None
         self.stream_id: int | None = None
+        self.streams: list[Any] = []
+        self.stream_props: dict[str, Any] = {}
+        self.stream_size: tuple[int, int] | None = None
         self._counter = 0
 
     async def _request(self, call: Callable[..., Any], *args: Any, options: dict[str, Any]) -> dict[str, Any]:
@@ -257,11 +260,22 @@ class PortalInput:
         streams = results.get("streams")
         if streams is None or not streams.value:
             raise PortalError("portal returned no screen stream; absolute pointer input is unavailable")
-        self.stream_id = streams.value[0][0]
+        self.streams = list(streams.value)
+        self.stream_id = self.streams[0][0]
+        props = self.streams[0][1] if len(self.streams[0]) > 1 else {}
+        self.stream_props = {
+            str(k): (v.value if hasattr(v, "value") else v) for k, v in (props or {}).items()
+        }
+        size = self.stream_props.get("size")
+        if isinstance(size, (tuple, list)) and len(size) == 2:
+            self.stream_size = (int(size[0]), int(size[1]))
 
     async def disconnect(self) -> None:
         bus, self.bus = self.bus, None
         self.rd = self.sc = self.session = self.stream_id = None
+        self.streams = []
+        self.stream_props = {}
+        self.stream_size = None
         if bus is not None:
             try:
                 await bus.disconnect()
@@ -282,6 +296,10 @@ class PortalInput:
 
     async def axis(self, dy: float) -> None:
         await self.rd.call_notify_pointer_axis(self.session, {}, 0.0, float(dy))
+
+
+async def _noop() -> None:
+    return None
 
 
 class WaylandDriver:
@@ -357,6 +375,24 @@ class WaylandDriver:
                 asyncio.run_coroutine_threadsafe(portal.disconnect(), self._loop).result(timeout=2.0)
             except Exception:  # noqa: BLE001
                 pass
+
+    def stream_size(self) -> tuple[int, int] | None:
+        """Logical size of the portal's shared stream, connecting the session if needed.
+
+        KDE returns one combined desktop stream.  Screenshot pixels may be
+        scaled relative to it (Spectacle captured 2x on a mixed-DPI desktop),
+        so callers should resize captures to this size before mapping clicks.
+        """
+        with self._lock:
+            if self._portal is None:
+                try:
+                    self._with_portal(lambda _portal: _noop(), timeout=130.0)
+                except Exception:  # noqa: BLE001
+                    return None
+            size = getattr(self._portal, "stream_size", None)
+        if isinstance(size, (tuple, list)) and len(size) == 2:
+            return int(size[0]), int(size[1])
+        return None
 
     def close(self) -> None:
         with self._lock:
@@ -504,7 +540,18 @@ class WaylandRuntime(RealRuntime):
 
     # Runtime surface --------------------------------------------------------
     def _capture_linux(self) -> Image.Image:
-        return self._get_wayland_driver().screenshot()
+        driver = self._get_wayland_driver()
+        image = driver.screenshot()
+        target = driver.stream_size()
+        if target and target != image.size:
+            sx = image.width / target[0]
+            sy = image.height / target[1]
+            # Only a uniform scale is safe; mixed-DPI layouts should not be
+            # stretched silently.
+            if sx > 0 and sy > 0 and abs(sx - sy) <= max(sx, sy) * 0.02:
+                image = image.resize(target, Image.Resampling.BILINEAR)
+        self._size = image.size
+        return image
 
     def _execute_linux(self, action: Action, speed: int) -> ActionResult:
         t = action.type

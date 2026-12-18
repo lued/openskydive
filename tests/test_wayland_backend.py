@@ -325,3 +325,51 @@ def test_factory_selects_wayland_runtime_on_kde(monkeypatch):
 
     monkeypatch.setattr(wayland, "WaylandRuntime", FakeWaylandRuntime)
     assert isinstance(factory.create_runtime("real"), FakeWaylandRuntime)
+
+
+def test_driver_stream_size_connects_lazily():
+    fake = FakePortal()
+    fake.stream_size = (7314, 1440)  # type: ignore[attr-defined]
+    driver = make_driver(fake)
+    try:
+        assert driver.stream_size() == (7314, 1440)
+        assert fake.connected == 1
+        assert driver.stream_size() == (7314, 1440)
+        assert fake.connected == 1
+    finally:
+        driver.close()
+
+
+class FakeShotDriver:
+    def __init__(self, size: tuple[int, int], stream: tuple[int, int] | None) -> None:
+        self.size = size
+        self.stream = stream
+
+    def screenshot(self) -> Image.Image:
+        return Image.new("RGB", self.size, "white")
+
+    def stream_size(self):
+        return self.stream
+
+
+def test_runtime_capture_aligns_to_portal_stream_size():
+    rt = make_runtime(FakeShotDriver((8, 6), (4, 3)))  # type: ignore[arg-type]
+    rt._size = (8, 6)
+    image = rt._capture_linux()
+    assert image.size == (4, 3)
+    assert rt._size == (4, 3)
+
+
+def test_runtime_capture_keeps_non_uniform_scale():
+    rt = make_runtime(FakeShotDriver((8, 6), (4, 2)))  # type: ignore[arg-type]
+    rt._size = (8, 6)
+    image = rt._capture_linux()
+    assert image.size == (8, 6)
+    assert rt._size == (8, 6)
+
+
+def test_runtime_capture_without_stream_size_keeps_image():
+    rt = make_runtime(FakeShotDriver((8, 6), None))  # type: ignore[arg-type]
+    rt._size = (8, 6)
+    image = rt._capture_linux()
+    assert image.size == (8, 6)
