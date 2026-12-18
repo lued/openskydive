@@ -43,36 +43,36 @@ export interface DaemonClientHandlers {
 }
 
 const plannerNames = new Map([
-  ["flash", "DeepSeek Flash"], ["direct", "直连模型"], ["step", "Step 网关"],
-  ["realtime", "实时网关"], ["continuous", "B 持续会话"], ["mock", "演示脚本"],
-  ["l0", "L0 本地快捷指令"],
+  ["flash", "DeepSeek Flash"], ["direct", "Direct model"], ["step", "Step gateway"],
+  ["realtime", "Realtime gateway"], ["continuous", "B · Continuous session"], ["mock", "Scripted demo"],
+  ["l0", "L0 local shortcuts"],
 ]);
 
 export function plannerSummary(planner?: string, proposal?: string): string {
   const name = plannerNames.get(planner || "");
   if (!name) return "";
   return proposal && planner !== "l0"
-    ? name + " 已返回 " + proposal + "，执行前由本机核验"
-    : "本轮选用 " + name;
+    ? name + " returned " + proposal + "; verified locally before execution"
+    : "Selected " + name + " for this turn";
 }
 
 function controlFailure(code: string, cause: unknown): string {
   switch (cause) {
-    case "disabled": return "目标控件已禁用，未执行。";
-    case "ambiguous": return "有多个同名或重叠的控件，未执行。请说明要操作哪一个。";
-    case "partial": return "未能完整读取窗口控件，未执行。请等窗口加载后重试。";
-    case "mismatch": return "名称或编号指向的控件与建议位置不一致，未执行。";
-    case "distance": return "建议位置离指定控件太远，未执行。";
-    case "taskbar": return "未能在任务栏核对指定图标，未执行。";
-    case "outside_view": return "校正后的位置超出了本轮截图，未执行。";
-    case "unresolved": return "重新查看后仍无法确定原目标，未执行。";
-    case "foreground_changed": return "前台窗口已切换，未执行。请切回目标窗口。";
-    case "pixels_changed": return "准备操作时目标区域的画面变了，未执行。";
-    case "window_moved": return "目标窗口移动或调整了大小，未执行。";
-    case "display_changed": return "屏幕尺寸发生变化，未执行。";
-    case "capture_failed": return "执行前无法再次截取目标，未执行。";
-    case "control_mismatch": return "执行前无法核对原控件的身份或位置，未执行。";
-    default: return code === "control_changed" ? "窗口或目标已变化，未执行。" : "本机未能核验目标，未执行。";
+    case "disabled": return "Target control is disabled; no action was executed.";
+    case "ambiguous": return "Multiple controls share that name or overlap; no action was executed. Specify which one.";
+    case "partial": return "Could not read the window controls completely; no action was executed. Wait for the window to load and retry.";
+    case "mismatch": return "The name or number points to a different control than the suggested position; no action was executed.";
+    case "distance": return "Suggested position is too far from the given control; no action was executed.";
+    case "taskbar": return "Could not verify that icon on the taskbar; no action was executed.";
+    case "outside_view": return "The corrected position is outside this turn screenshot; no action was executed.";
+    case "unresolved": return "The target is still unclear after re-observing; no action was executed.";
+    case "foreground_changed": return "The foreground window changed; no action was executed. Switch back to the target window.";
+    case "pixels_changed": return "The target area changed while preparing the action; no action was executed.";
+    case "window_moved": return "The target window moved or resized; no action was executed.";
+    case "display_changed": return "The screen size changed; no action was executed.";
+    case "capture_failed": return "Could not capture the target again before acting; no action was executed.";
+    case "control_mismatch": return "Could not verify the original control's identity or position before acting; no action was executed.";
+    default: return code === "control_changed" ? "The window or target changed; no action was executed." : "The target could not be verified locally; no action was executed.";
   }
 }
 
@@ -358,7 +358,7 @@ export class DaemonClient {
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      throw new Error(data.error || `无法提交语音（HTTP ${res.status}）`);
+      throw new Error(data.error || `Could not submit voice (HTTP ${res.status})`);
     }
   }
 
@@ -508,7 +508,7 @@ export class DaemonClient {
     if (etype === "observation" && typeof data.control_hint_count === "number") {
       this.handlers.onTimeline({
         id: "hints-" + now, kind: "message", ts: now,
-        text: data.control_hint_count > 0 ? `本轮附带 ${data.control_hint_count} 条控件摘要` : "本轮没有可共享的控件摘要",
+        text: data.control_hint_count > 0 ? `Attached ${data.control_hint_count} control hints this turn` : "No control hints to share this turn",
       });
       return;
     }
@@ -516,7 +516,7 @@ export class DaemonClient {
     if (etype === "grounding_rejected" && data.reason === "distance") {
       this.handlers.onTimeline({
         id: "grounding-review-" + now, kind: "message", ts: now,
-        text: "Holo 建议的位置偏离原目标太远，已舍弃该建议。请核对原位置。",
+        text: "Holo's suggested position was too far from the target; the suggestion was discarded. Check the original position.",
       });
       return;
     }
@@ -524,7 +524,7 @@ export class DaemonClient {
     if (etype === "grounding" && data.source === "windows_uia") {
       this.handlers.onTimeline({
         id: `uia-${now}`, kind: "message", ts: now,
-        text: `Windows ${data.surface === "taskbar" ? "任务栏" : "控件"}定位 · ${data.role}  (${data.original}) → (${data.refined})`,
+        text: `Windows ${data.surface === "taskbar" ? "taskbar" : "control"} location · ${data.role}  (${data.original}) → (${data.refined})`,
       });
       return;
     }
@@ -532,7 +532,7 @@ export class DaemonClient {
     if (etype === "key_progress") {
       this.handlers.onTimeline({
         id: `direction-${now}-${data.sent}`, kind: "message", ts: now,
-        text: `方向键已发送 ${data.sent}/${data.total} · ${data.key}`,
+        text: `Sent ${data.sent}/${data.total} arrow keys · ${data.key}`,
       });
       return;
     }
@@ -541,8 +541,8 @@ export class DaemonClient {
       this.handlers.onTimeline({
         id: "retry-" + now, kind: "message", ts: now,
         text: data.reason === "invalid_envelope"
-          ? "模型没有返回单个有效动作，已丢弃本次回复并重新观察。"
-          : "模型建议与指令不符，已拦截并重新观察。",
+          ? "The model did not return a single valid action; this reply was discarded and the screen re-observed."
+          : "The model suggestion did not match the instruction; it was blocked and the screen re-observed.",
       });
       return;
     }
@@ -550,7 +550,7 @@ export class DaemonClient {
     if (etype === "reobserve" && data.reason === "control_retry") {
       this.handlers.onTimeline({
         id: "control-" + now, kind: "message", ts: now,
-        text: "尚未点击。正在重新查看当前窗口，核对目标位置。",
+        text: "Not clicked yet. Re-observing the current window to verify the target position.",
       });
       return;
     }
@@ -558,7 +558,7 @@ export class DaemonClient {
     if (etype === "reobserve" && data.reason === "search_conflict") {
       this.handlers.onTimeline({
         id: "search-" + now, kind: "message", ts: now,
-        text: "已拦截不确定的搜索操作，正在重新查看搜索框。",
+        text: "Blocked an uncertain search action; re-checking the search box.",
       });
       return;
     }
@@ -566,7 +566,7 @@ export class DaemonClient {
     if (etype === "entry_verification" && data.status === "unknown") {
       this.handlers.onTimeline({
         id: "entry-" + now, kind: "message", ts: now,
-        text: "已发送输入，编辑器未提供足够信息核对文字。请检查文档。",
+        text: "Input sent, but the editor did not provide enough information to verify the text. Check the document.",
       });
       return;
     }
@@ -600,11 +600,11 @@ export class DaemonClient {
       const description = String(data.describe || "action");
       const action = data.action as { type?: string } | undefined;
       const text = data.focus_blocked
-        ? `焦点不符，未执行 ${description}`
+        ? `Focus mismatch; did not execute ${description}`
         : data.ok === false
-          ? `未完成 ${description} · ${data.detail || "操作失败"}`
+          ? `Did not complete ${description} · ${data.detail || "action failed"}`
           : action?.type === "key" && data.ok
-            ? `按键已发送 · ${description}`
+            ? `Key sent · ${description}`
             : description;
       this.handlers.onTimeline({
         id: `a-${now}-${Math.random()}`,
@@ -662,16 +662,16 @@ export class DaemonClient {
     }
 
     if (etype === "done") {
-      const result = String(data.text || "任务已结束。");
+      const result = String(data.text || "Task finished.");
       const text = data.reason === "entry_checked" && data.text_verification === "matched"
-        ? "已在光标处核对输入文字，请确认目标文档。"
-        : data.reason === "click_dispatched" && data.effect === "toggled" ? "已点击一次，已核对开关状态发生变化。"
-        : data.reason === "click_dispatched" && data.effect === "selected" ? "已点击一次，已核对目标处于选中状态。"
-        : data.reason === "click_dispatched" && data.effect === "control_unchanged" ? "已点击一次，目标控件状态未变，请核对。"
-        : data.reason === "click_dispatched" && data.effect === "changed" ? "点击后画面有变化，请核对实际效果。"
-        : data.reason === "click_dispatched" && data.effect === "unchanged" ? "已点击一次，未检测到画面变化，请核对。"
-        : data.reason === "click_dispatched" ? "已发送一次点击，实际效果待核对。"
-        : data.verification === "unknown" && data.reason !== "preview_only" ? "结果待核对 · " + result : result;
+        ? "Verified the text at the caret; check the target document."
+        : data.reason === "click_dispatched" && data.effect === "toggled" ? "Clicked once; switch state verified as changed."
+        : data.reason === "click_dispatched" && data.effect === "selected" ? "Clicked once; target verified as selected."
+        : data.reason === "click_dispatched" && data.effect === "control_unchanged" ? "Clicked once; target control state unchanged; please verify."
+        : data.reason === "click_dispatched" && data.effect === "changed" ? "Screen changed after click; verify the actual effect."
+        : data.reason === "click_dispatched" && data.effect === "unchanged" ? "Clicked once; no screen change detected; please verify."
+        : data.reason === "click_dispatched" ? "Click sent; actual effect not yet verified."
+        : data.verification === "unknown" && data.reason !== "preview_only" ? "Result unverified · " + result : result;
       this.handlers.onTimeline({
         id: `done-${now}-${Math.random()}`,
         kind: "done",
@@ -686,26 +686,26 @@ export class DaemonClient {
       const code = String(data.code || "");
       let protection = "";
       if (code === "click_not_sent") {
-        protection = "模型未给出点击位置，未执行。请确认目标在屏幕上可见。";
+        protection = "Model gave no click position; no action was executed. Confirm the target is visible on screen.";
       } else if (code === "click_scope") {
-        protection = "模型建议的操作超出了单击指令，已拦截。";
+        protection = "The model suggestion exceeded the single-click instruction; it was blocked.";
       } else if (code === "click_uncertain") {
-        protection = "点击结果不确定，已停止重试。请检查目标窗口。";
+        protection = "Click result uncertain; stopped retrying. Check the target window.";
       } else if (code === "client_obscured") {
-        protection = "目标被悬浮球挡住了，未执行。请移开悬浮球后重试。";
+        protection = "The target is covered by the orb; no action was executed. Move the orb and retry.";
       } else if (code === "control_changed" || code === "control_conflict") {
         protection = controlFailure(code, data.cause);
       } else if (code === "invalid_envelope") {
-        protection = "模型回复中无法确认唯一动作，已停止。本次回复没有执行。";
+        protection = "Could not identify a single action in the model reply; stopped. No part of this reply was executed.";
       } else if (code === "direction_conflict") {
-        protection = "模型建议与方向键指令不符，已停止。请检查焦点或指定方向。";
+        protection = "The model suggestion does not match the arrow-key instruction; stopped. Check focus or the requested direction.";
       } else if (code === "protected_document") {
-        protection = "请先切走 OpenSkydive 配置文件，再重试。";
+        protection = "Switch away from the OpenSkydive config file first, then retry.";
       } else if (code === "protected_screen") {
         switch (data.reason) {
-          case "client_window": protection = "请收起 OpenSkydive 窗口，切到目标窗口后重试。"; break;
-          case "client_caption": protection = "请切出 OpenSkydive 控制台或设置页，再重试。"; break;
-          default: protection = "前台窗口受保护，请切到目标窗口后重试。";
+          case "client_window": protection = "Collapse the OpenSkydive window, switch to the target window, then retry."; break;
+          case "client_caption": protection = "Switch away from the OpenSkydive console or settings page, then retry."; break;
+          default: protection = "The foreground window is protected; switch to the target window and retry.";
         }
       }
       this.handlers.onOverlay({ kind: "clear" });

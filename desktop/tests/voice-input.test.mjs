@@ -42,21 +42,21 @@ test("local shortcuts, planner selection, returned proposals and client refusals
   emit("tier", { tier: "L2" });
   emit("observation", { planner: "flash", path_start: true });
   emit("observation", { planner: "flash", path_start: false });
-  assert.deepEqual(timeline, ["本轮选用 L0 本地快捷指令", "本轮选用 DeepSeek Flash"]);
+  assert.deepEqual(timeline, ["Selected L0 local shortcuts for this turn", "Selected DeepSeek Flash for this turn"]);
   emit("model_proposal", { planner: "flash", kind: "click", label: "private label" });
-  assert.match(timeline.at(-1), /Flash 已返回 click.*核验/);
+  assert.match(timeline.at(-1), /Flash returned click.*verified locally before execution/);
   const first = timeline.at(-1);
   emit("user_message", { confirm: "approve" });
   assert.equal(plannerSummary(status.planner, status.first_proposal), first);
-  for (const [cause, expected] of [["disabled", "禁用"], ["ambiguous", "重叠"], ["partial", "完整"],
-                                   ["mismatch", "位置不一致"], ["distance", "太远"], ["unresolved", "原目标"]]) {
+  for (const [cause, expected] of [["disabled", "disabled"], ["ambiguous", "overlap"], ["partial", "completely"],
+                                   ["mismatch", "different control"], ["distance", "too far"], ["unresolved", "still unclear"]]) {
     emit("error", { code: "control_conflict", cause });
     assert.ok(timeline.at(-1).includes(expected), cause);
   }
   emit("error", { code: "control_changed", cause: "foreground_changed" });
-  assert.match(timeline.at(-1), /前台窗口已切换/);
+  assert.match(timeline.at(-1), /foreground window changed/i);
   emit("error", { code: "control_changed", cause: "pixels_changed" });
-  assert.match(timeline.at(-1), /画面变了/);
+  assert.match(timeline.at(-1), /target area changed/i);
   assert.equal(timeline.join("").includes("private label"), false);
   assert.equal(plannerSummary(status.planner, status.first_proposal), first);
   emit("user_message", {});
@@ -130,8 +130,8 @@ test("HUD explains a discarded locator suggestion and how to uncover a hidden ta
   });
   client.handleMessage({ type: "event", event: { type: "grounding_rejected", data: { reason: "distance" } } });
   client.handleMessage({ type: "event", event: { type: "error", data: { code: "client_obscured" } } });
-  assert.match(timeline[0], /Holo.*原位置/);
-  assert.match(timeline[1], /未执行.*移开悬浮球/);
+  assert.match(timeline[0], /Holo.*original position/i);
+  assert.match(timeline[1], /no action was executed.*Move the orb/);
 });
 
 test("HUD confirmation alternatives address one request and never authorize an input", () => {
@@ -146,13 +146,13 @@ test("HUD confirmation alternatives address one request and never authorize an i
     assert.equal(messages.length, 0);
   }
   client.handleMessage({ type: "event", event: { type: "reobserve", data: { reason: "control_retry" } } });
-  assert.match(timeline[0], /重新查看/);
+  assert.match(timeline[0], /Re-observing/);
   for (const data of [{}, { control_hint_count: 0 }, { control_hint_count: 17 }]) {
     client.handleMessage({ type: "event", event: { type: "observation", data } });
   }
   assert.equal(timeline.length, 3);
-  assert.match(timeline[1], /没有可共享/);
-  assert.match(timeline[2], /17 条控件摘要/);
+  assert.match(timeline[1], /No control hints to share/);
+  assert.match(timeline[2], /Attached 17 control hints/);
 });
 
 test("unverified results remain explicit in HUD and narration", () => {
@@ -162,14 +162,14 @@ test("unverified results remain explicit in HUD and narration", () => {
   });
   const finish = data => client.handleMessage({ type: "event", event: { type: "done", data } });
   finish({ verification: "unknown", text: "Sent" });
-  finish({ verification: "unknown", reason: "preview_only", text: "请核对标注" });
+  finish({ verification: "unknown", reason: "preview_only", text: "Check the annotation" });
   finish({ verification: "unknown", reason: "entry_checked", text_verification: "matched" });
   finish({ verification: "unknown", reason: "entry_checked", text_verification: "unknown", text: "Sent" });
   finish({ verification: "unknown", reason: "click_dispatched" });
   for (const effect of ["changed", "unchanged", "selected", "toggled"]) finish({ reason: "click_dispatched", effect });
-  assert.deepEqual(timeline, ["结果待核对 · Sent", "请核对标注", "已在光标处核对输入文字，请确认目标文档。", "结果待核对 · Sent",
-    "已发送一次点击，实际效果待核对。", "点击后画面有变化，请核对实际效果。", "已点击一次，未检测到画面变化，请核对。",
-    "已点击一次，已核对目标处于选中状态。", "已点击一次，已核对开关状态发生变化。"]);
+  assert.deepEqual(timeline, ["Result unverified · Sent", "Check the annotation", "Verified the text at the caret; check the target document.", "Result unverified · Sent",
+    "Click sent; actual effect not yet verified.", "Screen changed after click; verify the actual effect.", "Clicked once; no screen change detected; please verify.",
+    "Clicked once; target verified as selected.", "Clicked once; switch state verified as changed."]);
   assert.deepEqual(speech, timeline);
 });
 
@@ -254,20 +254,20 @@ test("local ASR uses the same unkeyed destination for test, save and reload with
 });
 
 test("Holo status distinguishes readiness, completed lookups and a failed cold start", () => {
-  assert.equal(holoSummary({ state: "ready", completed: 0 }), "已就绪");
-  assert.equal(holoSummary({ state: "ready", completed: 2, points: 1 }), "定位 2 次");
-  assert.equal(holoSummary({ state: "loading", stage: "restarting" }), "重启中");
-  assert.equal(holoSummary({ state: "loading", stage: "processor", recovery_attempted: true }), "重启中");
+  assert.equal(holoSummary({ state: "ready", completed: 0 }), "Ready");
+  assert.equal(holoSummary({ state: "ready", completed: 2, points: 1 }), "Located 2 times");
+  assert.equal(holoSummary({ state: "loading", stage: "restarting" }), "Restarting");
+  assert.equal(holoSummary({ state: "loading", stage: "processor", recovery_attempted: true }), "Restarting");
   const diagnostic = holoFailure({
     state: "failed",
     last_failure: { stage: "libraries", reason: "system_memory", os_error: 1455, exit_code: 1, raw: "private" },
   });
-  assert.match(diagnostic, /准备推理环境/);
-  assert.match(diagnostic, /系统错误 1455/);
-  assert.match(diagnostic, /退出码 1/);
-  assert.match(diagnostic, /虚拟内存/);
+  assert.match(diagnostic, /Preparing inference environment/);
+  assert.match(diagnostic, /System error 1455/);
+  assert.match(diagnostic, /Exit code 1/);
+  assert.match(diagnostic, /virtual memory/);
   assert.doesNotMatch(diagnostic, /private/);
-  assert.match(holoFailure({ state: "failed", reason: "out_of_memory" }), /显存不足/);
+  assert.match(holoFailure({ state: "failed", reason: "out_of_memory" }), /Out of GPU memory/);
 });
 
 test("Holo import failures identify the active interpreter, package and load step", () => {
@@ -275,18 +275,18 @@ test("Holo import failures identify the active interpreter, package and load ste
     state: "failed", precision: "nf4",
     last_failure: { stage: "torch", reason: "missing_dependency", dependency: "torch", python: "3.12", exit_code: 1 },
   });
-  assert.match(missing, /导入 PyTorch · Python 3\.12 · torch · 退出码 1/);
-  assert.match(missing, /缺少依赖/);
+  assert.match(missing, /Importing PyTorch · Python 3\.12 · torch · Exit code 1/);
+  assert.match(missing, /Missing dependencies/);
   assert.doesNotMatch(missing, /量化依赖|bitsandbytes/);
   const incompatible = holoFailure({
     state: "failed", last_failure: { stage: "qwen", reason: "dependencies", dependency: "transformers" },
   });
-  assert.match(incompatible, /导入 Qwen3\.5 模型/);
+  assert.match(incompatible, /Importing Qwen3.5 model/);
   assert.match(incompatible, /Qwen3_5ForConditionalGeneration/);
   const dll = holoFailure({
     state: "failed", last_failure: { stage: "transformers", reason: "dll", dependency: "torchvision", os_error: 126 },
   });
-  assert.match(dll, /torchvision · 系统错误 126/);
+  assert.match(dll, /torchvision · System error 126/);
 });
 
 test("Holo settings are local, explicit, reversible, and dormant on Codex", () => {
@@ -306,8 +306,8 @@ test("Holo settings are local, explicit, reversible, and dormant on Codex", () =
   assert.equal(reloaded.holoLoad, "manual");
   assert.equal(settingsPatch({ ...reloaded, holoEnabled: false }, restored).grounder_base_url, "");
   assert.ok(!("grounder_base_url" in settingsPatch({ ...local, provider: "codex" }, original)));
-  assert.throws(() => settingsPatch({ ...local, holoIdle: "1.5" }, original), /空闲/);
-  assert.throws(() => settingsPatch({ ...local, holoPath: "https://example.org" }, original), /目录/);
+  assert.throws(() => settingsPatch({ ...local, holoIdle: "1.5" }, original), /idle time/);
+  assert.throws(() => settingsPatch({ ...local, holoPath: "https://example.org" }, original), /directory/);
 });
 
 test("Codex saves only a model override, priority and an explicit speech route", () => {
@@ -379,13 +379,13 @@ test("both drivers expose the same desktop controls without re-enabling shortcut
 
 test("invalid input combinations cannot be saved or silently changed to shared transcription", () => {
   const direct = connectionDraft(saved);
-  assert.throws(() => settingsPatch({ ...direct, sttUrl: " " }, saved), /转写服务/);
-  assert.throws(() => settingsPatch({ ...direct, voice: "clip" }, saved), /语音输入/);
-  assert.throws(() => settingsPatch({ ...direct, maxSteps: "0" }, saved), /步数/);
+  assert.throws(() => settingsPatch({ ...direct, sttUrl: " " }, saved), /transcription service/);
+  assert.throws(() => settingsPatch({ ...direct, voice: "clip" }, saved), /voice input/);
+  assert.throws(() => settingsPatch({ ...direct, maxSteps: "0" }, saved), /steps/);
   const clip = { ...changeProfile(direct, "step"), voice: "clip" };
   assert.equal(changeProfile(clip, null).voice, "off");
   assert.equal(settingsPatch(clip, saved).voice_input, "clip");
-  assert.throws(() => settingsPatch({ ...clip, gateway: { url: " ", token: "" } }, saved), /网关地址/);
+  assert.throws(() => settingsPatch({ ...clip, gateway: { url: " ", token: "" } }, saved), /gateway URL/);
 });
 
 test("recipes resolve to existing connection fields and round trip without a preset flag", () => {

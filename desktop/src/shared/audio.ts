@@ -166,7 +166,7 @@ export class VoiceAudioPipeline {
   async start(opts?: AudioCaptureOptions): Promise<void> {
     if (this.running) return;
     if (!navigator.mediaDevices?.getUserMedia) {
-      this.callbacks.onError?.("当前环境不支持麦克风录音。");
+      this.callbacks.onError?.("Microphone recording is not supported in this environment.");
       return;
     }
     this.streamOnly = Boolean(opts?.streamOnly);
@@ -231,7 +231,7 @@ export class VoiceAudioPipeline {
         track.addEventListener("ended", () => {
           if (gen !== this.generation) return;
           this.stop();
-          this.callbacks.onError?.("麦克风连接已中断，请重新开启。");
+          this.callbacks.onError?.("Microphone connection was interrupted. Please turn voice input on again.");
         }, { once: true });
       }
 
@@ -317,7 +317,7 @@ export class VoiceAudioPipeline {
           this.totalBytes += pcm.byteLength;
           if (this.callbacks.onSpeechEnd && this.totalBytes > TARGET_SAMPLE_RATE * 2 * 15) {
             this.stop();
-            this.callbacks.onError?.("语音超过 15 秒，已停止。请分成较短的指令。");
+            this.callbacks.onError?.("Voice input exceeded 15 seconds and was stopped. Please use shorter commands.");
             return;
           }
           this.callbacks.onPcmChunk?.(pcm);

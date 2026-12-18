@@ -2,10 +2,10 @@ import type { ClientSettings, VoiceInput, VoiceRoute } from "./types";
 
 // Recipes only. The saved connection fields remain the single source of truth.
 export const CONNECTION_PRESETS = [
-  { name: "API 直连", architecture: "A", profile: null },
-  { name: "分步网关", architecture: "A", profile: "step" },
-  { name: "Realtime 兼容", architecture: "B", profile: "native-realtime" },
-  { name: "持续推流", architecture: "B", profile: "continuous" },
+  { name: "Direct API", architecture: "A", profile: null },
+  { name: "Step gateway", architecture: "A", profile: "step" },
+  { name: "Realtime compatible", architecture: "B", profile: "native-realtime" },
+  { name: "Continuous stream", architecture: "B", profile: "continuous" },
 ] as const;
 
 export const LOCAL_GATEWAY = "ws://127.0.0.1:8780/gateway/v1/ws";
@@ -195,16 +195,16 @@ export function speechEndpoint(d: ConnectionDraft, saved: ClientSettings) {
 
 export function localAsrError(reason: string): string {
   const messages: Record<string, string> = {
-    starting: "本机 ASR 正在启动，请稍后重试。",
-    dependencies: '请在客户端的 Python 环境中运行 python -m pip install -e ".[asr]"，然后重新测试。',
-    models: "缺少本机语音模型。保存本机设置后可下载并启动。",
-    download: "语音模型下载失败，请检查网络或手动准备 SenseVoice 和 Silero VAD。",
-    port: "本机 17881 端口已被占用，未找到可用的免密流式 ASR。请检查服务或密钥。",
-    timeout: "本机 ASR 启动超时，请检查服务后重试。",
-    process: "本机 ASR 进程已退出。请点击「测试流式转写」重试。",
-    model: "语音模型加载失败，请检查 SenseVoice 和 Silero VAD 文件。",
+    starting: "Local ASR is starting; try again shortly.",
+    dependencies: 'Run python -m pip install -e ".[asr]" in the client Python environment, then test again.',
+    models: "Local speech models are missing. Save the local settings to download and start them.",
+    download: "Speech model download failed. Check the network or prepare SenseVoice and Silero VAD manually.",
+    port: "Local port 17881 is already in use, and no keyless streaming ASR was found. Check the service or key.",
+    timeout: "Local ASR start timed out. Check the service and try again.",
+    process: "Local ASR process exited. Click \"Test streaming transcription\" to retry.",
+    model: "Failed to load speech models. Check the SenseVoice and Silero VAD files.",
   };
-  return messages[reason] || "本机 ASR 暂时不可用，请在设置中重新测试。";
+  return messages[reason] || "Local ASR is temporarily unavailable. Test it again in Settings.";
 }
 
 export function draftVoice(draft: ConnectionDraft, saved: ClientSettings): VoiceRoute {
@@ -237,7 +237,7 @@ export function settingsPatch(d: ConnectionDraft, saved: ClientSettings): Record
   const gw = activeGateway(d);
   const useGateway = d.profile !== null;
   const codex = !useGateway && d.provider === "codex";
-  if (useGateway && !gw.url.trim()) throw new Error("请填写网关地址。");
+  if (useGateway && !gw.url.trim()) throw new Error("Enter a gateway URL.");
   const patch: Record<string, unknown> = {
     ...connectionFields(useGateway, gw.url, d.profile || "auto", saved),
     connection_revision: saved.connection_revision,
@@ -254,10 +254,10 @@ export function settingsPatch(d: ConnectionDraft, saved: ClientSettings): Record
   if (saved.holo_supported && !codex) {
     if (d.holoEnabled) {
       if (!d.holoPath.trim() || /:\/\/|^(?:\\\\|\/\/)/.test(d.holoPath.trim())) {
-        throw new Error("请填写本机 Holo 模型目录。");
+        throw new Error("Enter the local Holo model directory.");
       }
       if (!/^\d+$/.test(d.holoIdle) || Number(d.holoIdle) > 1440) {
-        throw new Error("Holo 空闲时间应为 0 到 1440 之间的整分钟数。");
+        throw new Error("Holo idle time must be a whole number of minutes between 0 and 1440.");
       }
       Object.assign(patch, {
         grounder_base_url: "local://holo", grounder_model: d.holoPath.trim(), grounder_zoom_crop: d.holoZoom,
@@ -281,7 +281,7 @@ export function settingsPatch(d: ConnectionDraft, saved: ClientSettings): Record
     patch.grounding_anchor = d.anchor;
   }
   if (!/^\d+$/.test(d.maxSteps) || Number(d.maxSteps) < 1 || Number(d.maxSteps) > 200) {
-    throw new Error("任务步数应为 1 到 200 之间的整数。");
+    throw new Error("Task steps must be an integer between 1 and 200.");
   }
   patch.max_steps = Number(d.maxSteps);
   patch.stream_actions = d.stream;
@@ -294,7 +294,7 @@ export function settingsPatch(d: ConnectionDraft, saved: ClientSettings): Record
       patch.codex_fast = d.codexFast;
       patch.model = d.model.trim();
     } else if (d.provider !== "mock") {
-      if (!d.baseUrl.trim() || !d.model.trim()) throw new Error("请填写视觉 API 的地址和模型。");
+      if (!d.baseUrl.trim() || !d.model.trim()) throw new Error("Enter the vision API URL and model.");
       patch.base_url = d.baseUrl.trim();
       patch.model = d.model.trim();
       if (d.apiKey.trim()) patch.api_key = d.apiKey.trim();
@@ -304,7 +304,7 @@ export function settingsPatch(d: ConnectionDraft, saved: ClientSettings): Record
         patch.openai_hd_points = d.output !== "pixel" && d.output !== "flash" && d.hdPoints;
         if (d.output === "flash") {
           if (!isFlashEndpoint(d) || d.model.trim() !== "deepseek-flash") {
-            throw new Error("Flash 电脑操作需要 DeepSeek 官方 HTTPS 地址和 deepseek-flash 模型。");
+            throw new Error("Flash desktop requires the official DeepSeek HTTPS endpoint and the deepseek-flash model.");
           }
           patch.tier_mode = "L3";
           patch.flash_thinking = d.flashThinking;
@@ -314,17 +314,17 @@ export function settingsPatch(d: ConnectionDraft, saved: ClientSettings): Record
   }
   const input = draftVoice(d, saved);
   if (input === "unavailable" || !voiceChoices(d.profile, d.provider).includes(input)) {
-    throw new Error("请为当前连接选择可用的语音输入。");
+    throw new Error("Choose an available voice input for this connection.");
   }
   // Make a standard choice explicit when switching away from a gateway
   // with a masked direct provider. The daemon might restore a different API.
   patch.voice_input = !useGateway && !d.provider ? input : d.voice;
   if (input === "whisper" || input === "stream") {
-    if (!d.sttUrl.trim()) throw new Error("请填写独立转写服务的地址。");
+    if (!d.sttUrl.trim()) throw new Error("Enter the transcription service URL.");
     Object.assign(patch, speechEndpoint(d, saved));
   }
   if (input === "whisper" || input === "shared") {
-    if (!d.sttModel.trim()) throw new Error("请填写转写模型。");
+    if (!d.sttModel.trim()) throw new Error("Enter the transcription model.");
     patch.stt_model = d.sttModel.trim();
   }
   if (["gateway", "whisper", "shared", "stream"].includes(input)) {

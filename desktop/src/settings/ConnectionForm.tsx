@@ -16,20 +16,20 @@ export type Editor = {
 const endpoints = [
   { name: "OpenAI", url: "https://api.openai.com/v1", model: "gpt-4.1" },
   { name: "OpenRouter", url: "https://openrouter.ai/api/v1", model: "openai/gpt-4.1" },
-  { name: "阿里云百炼", url: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-vl-max" },
-  { name: "Gemini 兼容", url: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash" },
-  { name: "Ollama 本机", url: "http://127.0.0.1:11434/v1", model: "qwen2.5vl:7b" },
+  { name: "Alibaba Cloud Bailian", url: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-vl-max" },
+  { name: "Gemini-compatible", url: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash" },
+  { name: "Local Ollama", url: "http://127.0.0.1:11434/v1", model: "qwen2.5vl:7b" },
 ];
 
 const voiceLabels: Record<VoiceRoute, string> = {
-  off: "只用键盘",
-  shared: "使用视觉 API 的转写接口",
-  whisper: "独立 Whisper 兼容服务",
-  stream: "独立流式 ASR · OpenSkydive",
-  gateway: "网关 ASR",
-  clip: "整段音频给 Omni（实验）",
-  native: "原生音频",
-  unavailable: "请重新选择语音输入",
+  off: "Keyboard only",
+  shared: "Transcription endpoint on the vision API",
+  whisper: "Independent Whisper-compatible service",
+  stream: "Independent streaming ASR · OpenSkydive",
+  gateway: "Gateway ASR",
+  clip: "Whole clip to Omni (experimental)",
+  native: "Native audio",
+  unavailable: "Choose a voice input again",
 };
 
 export function Toggle({ label, checked, change }: {
@@ -48,9 +48,9 @@ function Secret({ label, value, saved, change }: {
 }) {
   return (
     <label className="field">
-      <span>{label}{saved && <small>已保存</small>}</span>
+      <span>{label}{saved && <small>Saved</small>}</span>
       <input type="password" autoComplete="new-password" value={value} onChange={e => change(e.target.value)}
-        placeholder={saved ? "留空保留原密钥" : "无需鉴权可留空"} />
+        placeholder={saved ? "Leave blank to keep the saved key" : "Leave blank if no key is required"} />
     </label>
   );
 }
@@ -74,85 +74,85 @@ export function ApiFields({ saved, draft: d, update, protocols, models }: Editor
   return (
     <>
       <label className="field">
-        接口协议
+        API protocol
         <select value={d.provider} onChange={e => select(e.target.value)}>
-          {saved.gateway_url && <option value="">恢复上次直连设置</option>}
+          {saved.gateway_url && <option value="">Restore previous direct settings</option>}
           {Object.entries(protocols).map(([id, p]) => <option key={id} value={id}>{p.label}</option>)}
         </select>
       </label>
-      {!d.provider ? <p>网关模式隐藏了上次的直连地址。选择接口协议即可在这里重新配置。</p>
+      {!d.provider ? <p>Gateway mode hides the previous direct URL. Choose an API protocol to configure it here again.</p>
         : d.provider === "codex" ? <>
-          <p>实验功能。使用本机 Codex CLI 的登录账号，截图和指令会发往 OpenAI。可用 codex login status 检查登录状态。</p>
+          <p>Experimental. Uses the signed-in Codex CLI account; screenshots and instructions are sent to OpenAI. Check sign-in with codex login status.</p>
           <label className="field">
-            模型 ID（可选）
+            Model ID (optional)
             <input value={d.model} spellCheck={false} onChange={e => update({ model: e.target.value })}
-              placeholder={d.codexFast ? "gpt-6.3-astra" : "使用 Codex 默认模型"} />
+              placeholder={d.codexFast ? "gpt-6.3-astra" : "Use Codex default model"} />
           </label>
-          <Toggle label="请求 Fast 优先服务" checked={d.codexFast} change={codexFast => update({ codexFast })} />
-          <p>Fast 可能增加用量。账号或模型不支持时会停止请求。语音需单独选择转写服务。</p>
-        </> : d.provider === "mock" ? <p>仅在虚拟桌面运行脚本演示，无需密钥。</p> : <>
+          <Toggle label="Request Fast priority service" checked={d.codexFast} change={codexFast => update({ codexFast })} />
+          <p>Fast may increase usage. Requests stop if the account or model does not support it. Choose a separate transcription service for voice.</p>
+        </> : d.provider === "mock" ? <p>Runs the scripted demo on the virtual desktop only; no key required.</p> : <>
           {d.provider === "openai" && <div className="shortcuts">
             {endpoints.map(item => <button key={item.name} type="button" onClick={() => select("openai", item)}>
               {item.name}
             </button>)}
           </div>}
           <label className="field">
-            API 地址
+            API URL
             <input type="text" spellCheck={false} value={d.baseUrl} placeholder={protocols[d.provider]?.base_url}
               onChange={e => update({ baseUrl: e.target.value, apiKey: "", tier: "L3" })} />
           </label>
           <div className="fields">
             <label className="field">
-              视觉模型
-              <input list="model-list" value={d.model} onChange={e => update({ model: e.target.value })} placeholder="支持截图输入的模型 ID" />
+              Vision model
+              <input list="model-list" value={d.model} onChange={e => update({ model: e.target.value })} placeholder="Model ID that accepts screenshot input" />
               <datalist id="model-list">{models.map(model => <option key={model} value={model} />)}</datalist>
             </label>
             <Secret label="API Key" value={d.apiKey} saved={same && saved.has_api_key} change={apiKey => update({ apiKey })} />
           </div>
           {isFlashEndpoint(d) && d.output !== "flash" && <div className="shortcuts">
             <button type="button" onClick={() => update({ model: "deepseek-flash", output: "flash" })}>
-              {d.model.trim() === "deepseek-flash" ? "启用 Flash 电脑操作（实验）" : "改用 deepseek-flash · 电脑操作（实验）"}
+              {d.model.trim() === "deepseek-flash" ? "Enable Flash desktop (experimental)" : "Switch to deepseek-flash · desktop use (experimental)"}
             </button>
           </div>}
           {["openai", "deepseek"].includes(d.provider) && <label className="field">
-            动作输出
+            Action output
             <select value={d.output} onChange={e => update({ output: e.target.value })}>
-              <option value="tools">优先工具调用 · 归一化 0–1000</option>
-              <option value="normalized">JSON · 归一化 0–1000</option>
+              <option value="tools">Prefer tool calls · normalized 0–1000</option>
+              <option value="normalized">JSON · normalized 0–1000</option>
               {isFlashEndpoint(d) && d.model.trim() === "deepseek-flash" &&
-                <option value="flash">Flash 电脑操作 · 实验</option>}
-              <option value="pixel">JSON · 截图像素</option>
-              <option value="norm1000">JSON Schema · 归一化 0–999</option>
+                <option value="flash">Flash desktop · experimental</option>}
+              <option value="pixel">JSON · screenshot pixels</option>
+              <option value="norm1000">JSON Schema · normalized 0–999</option>
             </select>
             {d.output === "tools" && isFlashEndpoint(d) && d.model.trim() === "deepseek-flash" &&
-              <small>当前使用标准工具调用。选择「Flash 电脑操作」可启用按需裁剪和选择性精定位。</small>}
-            {d.output === "norm1000" && <small>每轮一个动作。服务需支持 JSON Schema，失败时停止。</small>}
-            {d.output === "normalized" && <small>每轮一个动作。需要支持 JSON Object 的视觉模型，可用于 DeepSeek Flash。</small>}
+              <small>Currently using standard tool calls. Choose "Flash desktop" to enable on-demand cropping and selective refinement.</small>}
+            {d.output === "norm1000" && <small>One action per turn. Requires JSON Schema support; stops on failure.</small>}
+            {d.output === "normalized" && <small>One action per turn. Needs a vision model that supports JSON Object; usable with DeepSeek Flash.</small>}
           </label>}
           {d.output === "flash" && isFlashEndpoint(d) && <label className="field">
-            Flash 思考
+            Flash thinking
             <select value={d.flashThinking} onChange={e => update({ flashThinking: e.target.value as ConnectionDraft["flashThinking"] })}>
-              <option value="auto">自动 · 难题或结果异常时轻量思考</option>
-              <option value="off">关闭 · 优先响应速度</option>
-              <option value="low">每步轻量思考</option>
+              <option value="auto">Auto · light thinking for hard tasks or unusual results</option>
+              <option value="off">Off · favor response speed</option>
+              <option value="low">Light thinking per step</option>
             </select>
-            <small>仅直连上方视觉 API，每次请求一个动作。按任务选择整屏、窗口或局部截图。思考可能增加用时和费用。</small>
-            {!d.visionOnly && saved.windows_uia && <small>若要使用控件编号，请先保存连接，再开启控件辅助和控件摘要共享。</small>}
+            <small>Direct to the vision API above only; one action per request. Choose full screen, window or region per task. Thinking may add time and cost.</small>
+            {!d.visionOnly && saved.windows_uia && <small>To use control numbers, save the connection first, then enable control assistance and control hint sharing.</small>}
           </label>}
           {["openai", "deepseek"].includes(d.provider) && !["pixel", "flash"].includes(d.output) && <>
-            <Toggle label="高清单点标注" checked={d.hdPoints} change={hdPoints => update({ hdPoints })} />
-            <small>仅限真实桌面的单目标标注。向上方视觉 API 发送最高 1920 像素宽的当前截图，可能增加耗时和费用。</small>
+            <Toggle label="High-res single-point annotation" checked={d.hdPoints} change={hdPoints => update({ hdPoints })} />
+            <small>Real desktop single-target annotations only. Sends the current screenshot up to 1920 px wide to the vision API above; may add time and cost.</small>
           </>}
           {saved.l2_base_url && d.output !== "flash" && <label className="field">
-            已有分层配置
+            Existing tiered configuration
             <select value={d.tier} onChange={e => update({ tier: e.target.value })}>
-              <option value="L3">仅使用上方视觉 API</option>
-              <option value="L1">仅使用已配置的本地 L2 执行动作</option>
-              {["auto", "L2"].map(id => <option key={id} value={id}>兼容 {id} · 允许回退到主视觉 API</option>)}
+              <option value="L3">Use only the vision API above</option>
+              <option value="L1">Use only the configured local L2 to execute actions</option>
+              {["auto", "L2"].map(id => <option key={id} value={id}>Compatible {id} · allow fallback to main vision API</option>)}
             </select>
             <small>L2 · {saved.l2_base_url}</small>
             {saved.skip_duplicate_l2 && d.tier === "auto" &&
-              <small>已保存的 L2 与视觉 API 地址和模型相同，且没有独立密钥。自动模式跳过重复请求。</small>}
+              <small>The saved L2 matches the vision API URL and model with no separate key. Auto mode skips duplicate requests.</small>}
           </label>}
         </>}
     </>
@@ -166,16 +166,16 @@ export function GatewayFields({ saved, draft, update }: Editor) {
   return (
     <>
       <div className="field">
-        <div className="row"><label htmlFor="gw-url">{draft.profile === "continuous" ? "推理网关地址" : live ? "Realtime 网关地址" : "网关地址"}</label>
-          <button className="link" type="button" onClick={() => change(draft.profile === "continuous" ? LOCAL_CONTINUOUS : LOCAL_GATEWAY, "")}>使用本机</button></div>
+        <div className="row"><label htmlFor="gw-url">{draft.profile === "continuous" ? "Inference gateway URL" : live ? "Realtime gateway URL" : "Gateway URL"}</label>
+          <button className="link" type="button" onClick={() => change(draft.profile === "continuous" ? LOCAL_CONTINUOUS : LOCAL_GATEWAY, "")}>Use local</button></div>
         <input id="gw-url" value={gw.url} spellCheck={false} onChange={e => change(e.target.value, "")}
-          placeholder={draft.profile === "continuous" ? LOCAL_CONTINUOUS : "127.0.0.1:8780 或 wss://team.example.com"} />
+          placeholder={draft.profile === "continuous" ? LOCAL_CONTINUOUS : "127.0.0.1:8780 or wss://team.example.com"} />
       </div>
       <Secret label="Gateway Token" value={gw.token} saved={gw.url.trim() === saved.gateway_url && saved.has_gateway_token}
         change={token => change(gw.url, token)} />
-      <p>{draft.profile === "continuous" ? "开麦期间持续向此网关发送桌面画面，包括说话前和任务间。关闭麦克风或急停可结束推流。仅用键盘时只在任务期间发送。"
-        : live ? "服务端需配置 OpenAI Realtime 或 Gemini Live。当前首段音频仍按任务启动，尚未验证句中推理。"
-        : "填写 OpenSkydive 网关地址。模型、Compact 或 JSON 输出及缓存由网关配置。"}</p>
+      <p>{draft.profile === "continuous" ? "While the mic is on, desktop frames stream continuously to this gateway, including before speech and between tasks. Turn the mic off or emergency-stop to end streaming. With keyboard-only input, frames are sent only during tasks."
+        : live ? "The server must be configured for OpenAI Realtime or Gemini Live. The first audio segment still starts per task; mid-sentence reasoning is not yet verified."
+        : "OpenSkydive gateway URL. The gateway configures the model, Compact or JSON output, and caching."}</p>
     </>
   );
 }
@@ -191,9 +191,9 @@ export function VoiceFields({ draft: d, saved, update }: Editor) {
       {d.profile !== "native-realtime" &&
         <div className="field">
           <div className="row">
-            <label htmlFor="voice-input">语音输入</label>
+            <label htmlFor="voice-input">Voice input</label>
             <button type="button" className="link"
-              onClick={() => update({ voice: "stream", sttUrl: LOCAL_ASR, sttKey: "", clearSttKey: true })}>使用本机 ASR</button>
+              onClick={() => update({ voice: "stream", sttUrl: LOCAL_ASR, sttKey: "", clearSttKey: true })}>Use local ASR</button>
           </div>
           <select id="voice-input" value={voice} onChange={e => update({ voice: e.target.value as VoiceInput })}>
             {voice === "unavailable" && <option value="unavailable" disabled>{voiceLabels.unavailable}</option>}
@@ -201,48 +201,48 @@ export function VoiceFields({ draft: d, saved, update }: Editor) {
               <option value={id} key={id}>{voiceLabels[id]}</option>)}
           </select>
         </div>}
-      {voice === "native" && <p>语音直接交给上方网关的模型，不经过转写。键盘指令仍可使用。</p>}
+      {voice === "native" && <p>Speech goes directly to the gateway model above without transcription. Keyboard commands still work.</p>}
       {d.profile === "continuous" && voice === "native" &&
-        <p>语音命令限 15 秒。真实桌面上每次输入都需确认，建议先用只读指导。</p>}
-      {voice === "off" && <p>麦克风已停用，已有转写配置会保留。</p>}
-      {voice === "clip" && <p>断句后上传整段录音，限 6 秒。需要支持音频的模型。任务中请用文字修正。</p>}
-      {streaming && <p>语音仅发给选定的流式识别服务，定稿后把文字交给视觉模型。识别服务不可用时停止录音。</p>}
-      {voice === "gateway" && !streaming && <p>{legacy ? "兼容模式下，网关明确关闭转写时使用原始音频。" :
-        "优先使用网关流式识别，不支持流式时在同一网关按句转写。服务端决定识别模型。"}</p>}
-      {voice === "shared" && <p>同一地址需支持音频转写。仅支持图片的模型服务可另选独立转写。</p>}
+        <p>Voice commands are limited to 15 seconds. On a real desktop every input needs confirmation; read-only guidance is recommended first.</p>}
+      {voice === "off" && <p>Microphone is off; existing transcription settings are preserved.</p>}
+      {voice === "clip" && <p>Uploads the whole clip after a pause, limited to 6 seconds. Requires a model that supports audio. Use text corrections during the task.</p>}
+      {streaming && <p>Audio goes only to the selected streaming recognition service; the final transcript goes to the vision model. Recording stops if the service is unavailable.</p>}
+      {voice === "gateway" && !streaming && <p>{legacy ? "In compatibility mode, raw audio is used when the gateway explicitly disables transcription." :
+        "Prefers gateway streaming recognition; falls back to per-utterance transcription on the same gateway when streaming is unsupported. The server decides the model."}</p>}
+      {voice === "shared" && <p>The same endpoint must support audio transcription. Image-only model services can use a separate transcription service.</p>}
       {(voice === "whisper" || voice === "stream") && <>
         <div className="field">
-          <label htmlFor="asr-url">独立转写地址</label>
+          <label htmlFor="asr-url">Transcription service URL</label>
           <input id="asr-url" value={d.sttUrl} spellCheck={false}
-            placeholder={voice === "stream" ? LOCAL_ASR : "例如 http://127.0.0.1:8178/v1"}
+            placeholder={voice === "stream" ? LOCAL_ASR : "e.g. http://127.0.0.1:8178/v1"}
             onChange={e => update({ voice, sttUrl: e.target.value, sttKey: "" })} />
         </div>
-        <Secret label="转写 API Key" value={d.sttKey} saved={savedSpeechKey(d, saved) && !(local && d.clearSttKey)}
+        <Secret label="Transcription API Key" value={d.sttKey} saved={savedSpeechKey(d, saved) && !(local && d.clearSttKey)}
           change={sttKey => update({ sttKey })} />
-        {local && d.clearSttKey && savedSpeechKey(d, saved) && <p>使用本机 ASR 将在保存后清除此地址的转写密钥。</p>}
+        {local && d.clearSttKey && savedSpeechKey(d, saved) && <p>Using local ASR will clear this endpoint's transcription key after saving.</p>}
         {voice === "stream" && !local && d.sttUrl.trim().replace(/\/+$/, "") === LOCAL_ASR &&
-          <p>已设置密钥，仅连接已有服务。选择「使用本机 ASR」可清除密钥并启用自动启动。</p>}
+          <p>A key is set, so it only connects to an existing service. Choose "Use local ASR" to clear the key and enable auto-start.</p>}
       </>}
       {transcribes && <>
         {!streaming && <div className={voice === "gateway" ? "" : "fields"}>
           {voice !== "gateway" && <label className="field">
-            转写模型
+            Transcription model
             <input list="stt-list" value={d.sttModel} onChange={e => update({ sttModel: e.target.value })} />
             <datalist id="stt-list">{["whisper-1", "gpt-transcribe", "gpt-4o-mini-transcribe", "whisper-large-v3-turbo", "FunAudioLLM/SenseVoiceSmall"]
               .map(model => <option key={model} value={model} />)}</datalist>
           </label>}
           <label className="field">
-            识别语言
+            Recognition language
             <select value={d.language} onChange={e => update({ language: e.target.value })}>
-              <option value="">自动识别</option><option value="zh">中文</option>
+              <option value="">Detect automatically</option><option value="zh">中文</option>
               <option value="en">English</option><option value="ja">日本語</option>
               {d.language && !["zh", "en", "ja"].includes(d.language) && <option value={d.language}>{d.language}</option>}
             </select>
           </label>
         </div>}
-        <Toggle label="转写定稿后自动发送" checked={d.autoSend} change={autoSend => update({ autoSend })} />
+        <Toggle label="Auto-send after transcription" checked={d.autoSend} change={autoSend => update({ autoSend })} />
       </>}
-      <Toggle label="朗读提问和任务结果" checked={d.tts} change={tts => update({ tts })} />
+      <Toggle label="Read questions and task results aloud" checked={d.tts} change={tts => update({ tts })} />
     </>
   );
 }
@@ -251,33 +251,33 @@ export function Destinations({ draft: d, saved }: Editor) {
   const voice = draftVoice(d, saved);
   const gw = activeGateway(d);
   const codex = d.profile === null && d.provider === "codex";
-  const target = d.profile !== null ? (gw.url.trim() || "待填写网关地址")
-    : codex ? "Codex CLI → OpenAI" : d.provider === "mock" ? "虚拟脚本" : d.baseUrl.trim() || "上次直连配置";
+  const target = d.profile !== null ? (gw.url.trim() || "Gateway URL required")
+    : codex ? "Codex CLI → OpenAI" : d.provider === "mock" ? "Virtual script" : d.baseUrl.trim() || "Previous direct configuration";
   const local = !codex && d.profile === null && d.provider !== "mock" && d.tier !== "L3" && saved.l2_base_url;
-  const screenTarget = local ? d.tier === "L1" ? local : local + " 或 " + target : target;
+  const screenTarget = local ? d.tier === "L1" ? local : local + " or " + target : target;
   const monitor = d.profile === null ? (d.provider === "mock" ? "" : target) : saved.gateway_monitor_origin;
-  const audioTarget = voice === "off" ? "已关闭" : voice === "whisper" || voice === "stream" ? d.sttUrl.trim() || "待填写转写地址"
-    : voice === "shared" ? "同一视觉 API" : voice === "clip" ? "整段录音 → 网关" : voice === "native" ? "原始音频 → 网关"
-    : voice === "gateway" ? "网关 ASR" : "尚未配置";
+  const audioTarget = voice === "off" ? "Off" : voice === "whisper" || voice === "stream" ? d.sttUrl.trim() || "Transcription URL required"
+    : voice === "shared" ? "Same vision API" : voice === "clip" ? "Whole clip → gateway" : voice === "native" ? "Raw audio → gateway"
+    : voice === "gateway" ? "Gateway ASR" : "Not configured";
   return (
     <section className="destinations" aria-live="polite">
-      <h3>数据去向</h3>
+      <h3>Data destinations</h3>
       <dl>
-        <dt>截图与指令</dt><dd>{screenTarget}
-          {d.output === "flash" && isFlashEndpoint(d) && (d.visionOnly ? " · 整屏" : " · 整屏或裁剪")}</dd>
+        <dt>Screenshots & instructions</dt><dd>{screenTarget}
+          {d.output === "flash" && isFlashEndpoint(d) && (d.visionOnly ? " · full screen" : " · full screen or crop")}</dd>
         {saved.windows_uia && typeof saved.share_controls === "boolean" &&
-          <><dt>控件摘要</dt><dd>{d.shareControls && canShareControls(d, saved) ? screenTarget : "不共享"}</dd></>}
-        <dt>麦克风</dt><dd>{audioTarget}</dd>
-        {!codex && d.holoEnabled && <><dt>定位截图</dt><dd>本机 Holo · 仅在需要精定位时</dd></>}
+          <><dt>Control hints</dt><dd>{d.shareControls && canShareControls(d, saved) ? screenTarget : "Not shared"}</dd></>}
+        <dt>Microphone</dt><dd>{audioTarget}</dd>
+        {!codex && d.holoEnabled && <><dt>Locator screenshots</dt><dd>Local Holo · only when refinement is needed</dd></>}
         {!codex && !d.holoEnabled && saved.grounder_base_url && saved.grounder_model &&
           !saved.grounder_base_url.startsWith("local://") && <>
-            <dt>定位截图</dt><dd>{saved.grounder_base_url}</dd>
+            <dt>Locator screenshots</dt><dd>{saved.grounder_base_url}</dd>
           </>}
         {d.monitor && monitor && (d.profile !== null || local) && <>
-          <dt>文字复核</dt><dd>{monitor}</dd>
+          <dt>Text check</dt><dd>{monitor}</dd>
         </>}
       </dl>
-      {d.profile !== null && <p>网关可能调用外部服务。请向部署者核对实际去向。</p>}
+      {d.profile !== null && <p>The gateway may call external services. Confirm the actual destinations with the deployer.</p>}
     </section>
   );
 }

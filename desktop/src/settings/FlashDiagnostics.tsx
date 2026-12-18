@@ -11,27 +11,27 @@ type Turn = {
   execute_ms?: number; settle_ms?: number;
 };
 
-const views: Record<string, string> = { screen: "整屏", window: "窗口", region: "局部" };
+const views: Record<string, string> = { screen: "Full screen", window: "Window", region: "Region" };
 const effects: Record<string, string> = {
-  toggled: "已核对开关变化", selected: "已核对选中状态", changed: "画面有变化",
-  unchanged: "未检测到画面变化", unknown: "效果待核对",
-  control_unchanged: "目标控件状态未变",
+  toggled: "Switch change verified", selected: "Selection verified", changed: "Screen changed",
+  unchanged: "No screen change detected", unknown: "Effect not yet verified",
+  control_unchanged: "Target control state unchanged",
 };
 
 function outcome(t: Turn) {
-  if (t.input_attempted && !t.receipt_ok) return "输入结果不确定";
-  if (t.rejection) return "已拦截 · " + t.rejection;
-  if (t.safety === "block") return "安全检查拦截";
+  if (t.input_attempted && !t.receipt_ok) return "Input result uncertain";
+  if (t.rejection) return "Blocked · " + t.rejection;
+  if (t.safety === "block") return "Blocked by safety check";
   if (t.effect) return effects[t.effect];
-  if (t.input_attempted) return "已发送输入";
-  return t.outcome === "done" ? "本轮结束" : "未发送输入";
+  if (t.input_attempted) return "Input sent";
+  return t.outcome === "done" ? "Turn finished" : "No input sent";
 }
 
 function timing(t: Turn) {
   const items: [string, number | undefined][] = [
-    ["截图", t.capture_ms], ["控件", t.uia_ms], ["编码", t.encode_ms], ["摘要", t.hints_ms],
-    ["模型", t.model_ms], ["首段正文", t.first_content_ms], ["精定位", t.refinement_ms],
-    ["安全检查", t.safety_ms], ["等待确认", t.confirmation_ms], ["执行", t.execute_ms], ["观察结果", t.settle_ms],
+    ["Capture", t.capture_ms], ["Controls", t.uia_ms], ["Encode", t.encode_ms], ["Hints", t.hints_ms],
+    ["Model", t.model_ms], ["First content", t.first_content_ms], ["Refine", t.refinement_ms],
+    ["Safety", t.safety_ms], ["Await confirmation", t.confirmation_ms], ["Execute", t.execute_ms], ["Observe result", t.settle_ms],
   ];
   return items.flatMap(([name, ms]) => ms == null ? [] : [name + " " + Math.round(ms)]).join(" · ");
 }
@@ -53,10 +53,10 @@ export function FlashDiagnostics({ http, revision }: { http: string; revision?: 
         if (!res.ok) throw new Error();
         const data = await res.json();
         if (controller.signal.aborted) return;
-        setError(data.settings.connection_revision === revision ? "" : "连接已更改，请重新打开设置。");
+        setError(data.settings.connection_revision === revision ? "" : "Connection changed; reopen Settings.");
         setTurns(data.status.flash_turns || []);
       } catch {
-        if (!controller.signal.aborted) setError("无法读取本机诊断。");
+        if (!controller.signal.aborted) setError("Could not read local diagnostics.");
       }
     }
     void load();
@@ -65,27 +65,27 @@ export function FlashDiagnostics({ http, revision }: { http: string; revision?: 
 
   return (
     <details onToggle={e => setOpen(e.currentTarget.open)}>
-      <summary>最近的 Flash 请求 · 本机诊断</summary>
+      <summary>Recent Flash requests · local diagnostics</summary>
       <div className="stack flash-log">
         <div className="row">
-          <small>最近一次任务，最多 8 轮。耗时单位为 ms，部分步骤并行。</small>
-          <button type="button" className="btn subtle" onClick={() => setRefresh(n => n + 1)}>刷新</button>
+          <small>Latest task, up to 8 turns. Times in ms; some steps run in parallel.</small>
+          <button type="button" className="btn subtle" onClick={() => setRefresh(n => n + 1)}>Refresh</button>
         </div>
-        {error ? <p className="error">{error}</p> : !turns.length ? <p>暂无 Flash 请求。命中本地快捷指令时无需请求模型。</p> :
+        {error ? <p className="error">{error}</p> : !turns.length ? <p>No Flash requests yet. Local shortcuts do not call the model.</p> :
           turns.slice().reverse().map((t, i) => (
             <div className="flash-step" key={i}>
               <div className="row">
-                <strong>第 {t.step} 步 · {t.action || "未取得动作"}</strong>
+                <strong>Step {t.step} · {t.action || "No action"}</strong>
                 <span>{Math.round(t.turn_ms)} ms</span>
               </div>
               <p>{outcome(t)}</p>
-              <small>{[views[t.view], t.model_frame?.join(" × "), t.thinking === "low" ? "轻量思考" : "关闭思考",
-                t.hints_timeout ? "摘要超时" : t.visible_controls ? t.visible_controls + " 个控件" : "",
-                t.binding === "number" ? "按编号定位" : t.binding === "control" ? "本机控件匹配" : t.targeting === "point" ? "视觉坐标" : "",
-                t.refine_requested && (t.binding ? "已跳过精定位" : t.refinement === "unchanged" ? "保留原坐标" : t.refinement && "已精定位"),
+              <small>{[views[t.view], t.model_frame?.join(" × "), t.thinking === "low" ? "Light thinking" : "Thinking off",
+                t.hints_timeout ? "Hints timed out" : t.visible_controls ? t.visible_controls + " controls" : "",
+                t.binding === "number" ? "Numbered target" : t.binding === "control" ? "Local control match" : t.targeting === "point" ? "Visual coordinates" : "",
+                t.refine_requested && (t.binding ? "Refinement skipped" : t.refinement === "unchanged" ? "Kept original coordinates" : t.refinement && "Refined"),
                 t.holo_state && "Holo " + t.holo_state].filter(Boolean).join(" · ")}</small>
               <small>{timing(t)}</small>
-              {t.reported_model && <small>服务返回 {t.reported_model} · {t.requests} 次请求</small>}
+              {t.reported_model && <small>Server returned {t.reported_model} · {t.requests} requests</small>}
             </div>
           ))}
       </div>

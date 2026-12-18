@@ -315,13 +315,13 @@ async function ensureDaemonRunning() {
     throw new Error("Unknown OPENSKYDIVE_MODE. Choose demo, virtual, browser or real.");
   }
   const health = await checkDaemonHealth();
-  if (health === "incompatible") throw new Error("客户端已在另一种模式运行。请先退出旧客户端，或改用其他 OPENSKYDIVE_DAEMON_PORT。");
+  if (health === "incompatible") throw new Error("The client is already running in another mode. Quit the old client first, or use another OPENSKYDIVE_DAEMON_PORT.");
   if (health === true) return;
   if (!AUTO_SPAWN) {
-    throw new Error("未连接到指定的本地服务。请检查运行模式和端口。");
+    throw new Error("Could not connect to the specified local service. Check the run mode and port.");
   }
   if (RUN_MODE === "browser") {
-    throw new Error("请先启动带有 --browser 参数的客户端服务。");
+    throw new Error("Start the client service with --browser first.");
   }
   const repoRoot = path.resolve(__dirname, "..", "..");
   const py = resolvePythonExecutable();
@@ -395,7 +395,7 @@ async function ensureDaemonRunning() {
     if ((await checkDaemonHealth()) === true) return;
     await new Promise((r) => setTimeout(r, 200));
   }
-  throw new Error("无法启动本地服务。请检查 Python 环境、端口和运行模式。");
+  throw new Error("Could not start the local service. Check the Python environment, port and run mode.");
 }
 
 function hardenWebContents(win, allowedOrigin) {
@@ -597,7 +597,7 @@ function openSettingsWindow() {
   const y = Math.round(wa.y + Math.max(24, (wa.height - height) / 2));
 
   settingsWin = new BrowserWindow({
-    title: "OpenSkydive 设置",
+    title: "OpenSkydive Settings",
     icon: createOrbIcon(64),
     x,
     y,
@@ -679,15 +679,15 @@ function buildTrayMenu() {
   const pinned = Boolean(hudWin && !hudWin.isDestroyed() && hudWin.isAlwaysOnTop());
   return Menu.buildFromTemplate([
     {
-      label: "展开文字输入  (Ctrl+Shift+Space)",
+      label: "Expand text input  (Ctrl+Shift+Space)",
       click: () => showAndFocusInput(),
     },
     {
-      label: "语音输入  (Ctrl+Shift+V)",
+      label: "Voice input  (Ctrl+Shift+V)",
       click: () => triggerVoiceInput(),
     },
     {
-      label: "紧急停止任务  (Ctrl+Shift+X)",
+      label: "Emergency stop task  (Ctrl+Shift+X)",
       click: () => {
         if (hudWin && !hudWin.isDestroyed()) {
           hudWin.webContents.send("hud:emergency-stop", { reason: "tray" });
@@ -696,14 +696,14 @@ function buildTrayMenu() {
     },
     { type: "separator" },
     {
-      label: "将悬浮球移回主屏右下角",
+      label: "Move orb back to bottom-right of primary display",
       click: () => {
         resetHudPosition();
         showAndFocusInput();
       },
     },
     {
-      label: visible ? "隐藏悬浮球" : "显示悬浮球",
+      label: visible ? "Hide orb" : "Show orb",
       click: () => {
         if (!hudWin || hudWin.isDestroyed()) {
           if (uiBaseUrl) createHudWindow(uiBaseUrl);
@@ -717,7 +717,7 @@ function buildTrayMenu() {
       },
     },
     {
-      label: "置顶悬浮球",
+      label: "Keep orb on top",
       type: "checkbox",
       checked: pinned,
       click: () => {
@@ -729,16 +729,16 @@ function buildTrayMenu() {
     },
     { type: "separator" },
     {
-      label: "设置...",
+      label: "Settings...",
       click: () => openSettingsWindow(),
     },
     {
-      label: "Web 调试台",
+      label: "Web console",
       click: () => shell.openExternal(DAEMON_HTTP),
     },
     { type: "separator" },
     {
-      label: "退出 OpenSkydive",
+      label: "Quit OpenSkydive",
       click: () => {
         isQuitting = true;
         app.quit();
@@ -750,7 +750,7 @@ function buildTrayMenu() {
 function createSystemTray() {
   if (tray) return;
   tray = new Tray(createOrbIcon(32));
-  tray.setToolTip("OpenSkydive — 点击展开输入，右键打开菜单");
+  tray.setToolTip("OpenSkydive — click to open input, right-click for menu");
   tray.on("click", () => {
     showAndFocusInput();
   });
@@ -829,7 +829,7 @@ function setupIpc() {
     const st = state || {};
     const template = [
       {
-        label: st.expanded ? "收起输入框" : "展开文字输入  (Ctrl+Shift+Space)",
+        label: st.expanded ? "Collapse input" : "Expand text input  (Ctrl+Shift+Space)",
         click: () => {
           if (hudWin && !hudWin.isDestroyed()) {
             hudWin.focus();
@@ -838,7 +838,7 @@ function setupIpc() {
         },
       },
       {
-        label: st.micOn ? "停止录音并识别  (Ctrl+Shift+V)" : "语音输入  (Ctrl+Shift+V)",
+        label: st.micOn ? "Stop recording and transcribe  (Ctrl+Shift+V)" : "Voice input  (Ctrl+Shift+V)",
         click: () => triggerVoiceInput(),
       },
     ];
@@ -847,7 +847,7 @@ function setupIpc() {
       template.push({ type: "separator" });
       if (st.paused) {
         template.push({
-          label: "▶ 继续执行任务",
+          label: "▶ Resume task",
           click: () => {
             if (hudWin && !hudWin.isDestroyed()) {
               hudWin.webContents.send("hud:toggle-pause-resume");
@@ -856,7 +856,7 @@ function setupIpc() {
         });
       }
       template.push({
-        label: "■ 紧急停止任务  (Ctrl+Shift+X)",
+        label: "■ Emergency stop task  (Ctrl+Shift+X)",
         click: () => {
           if (hudWin && !hudWin.isDestroyed()) {
             hudWin.webContents.send("hud:emergency-stop", { reason: "context_menu" });
@@ -868,11 +868,11 @@ function setupIpc() {
     template.push(
       { type: "separator" },
       {
-        label: "设置...",
+        label: "Settings...",
         click: () => openSettingsWindow(),
       },
       {
-        label: "置顶悬浮球",
+        label: "Keep orb on top",
         type: "checkbox",
         checked: Boolean(hudWin.isAlwaysOnTop()),
         click: () => {
@@ -883,7 +883,7 @@ function setupIpc() {
         },
       },
       {
-        label: "录制轨迹数据 (IR)",
+        label: "Record trajectory data (IR)",
         type: "checkbox",
         checked: Boolean(st.recording),
         click: () => {
@@ -893,14 +893,14 @@ function setupIpc() {
         },
       },
       {
-        label: "隐藏悬浮球到托盘",
+        label: "Hide orb to tray",
         click: () => {
           if (hudWin && !hudWin.isDestroyed()) hudWin.hide();
         },
       },
       { type: "separator" },
       {
-        label: "退出 OpenSkydive",
+        label: "Quit OpenSkydive",
         click: () => {
           isQuitting = true;
           app.quit();
